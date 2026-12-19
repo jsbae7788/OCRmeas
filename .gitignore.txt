@@ -1,0 +1,8 @@
+UPLOAD.BAT
+upload.bat
+__pycache__/
+*.pyc
+*.lnk
+*.spec
+dist/
+build/
