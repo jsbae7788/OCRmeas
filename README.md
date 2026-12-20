@@ -1,3 +1,9 @@
+git 설치
+winget install --id Git.Git -e --source winget
+파이썬 설치
+winget install Python.Python.3.12
+
+
 # OCRmeas — 도면 치수 인식 및 빈 공간 글상자 자동 생성기
 
 도면(`.tif`, `.tiff`, `.pdf`)에 적혀 있는 치수 숫자를 자동으로 인식하고, **도면의 선·형상·다른 치수를 가리지 않는 근처 빈 공간**을 찾아 **편집 가능한 글상자(Text Box)**를 자동으로 배치해 주는 프로그램입니다.
