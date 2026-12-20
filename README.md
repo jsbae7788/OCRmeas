@@ -1,6 +1,9 @@
-git 설치
+# git 설치
+
 winget install --id Git.Git -e --source winget
-파이썬 설치
+
+# 파이썬 설치
+
 winget install Python.Python.3.12
 
 
