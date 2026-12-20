@@ -143,9 +143,15 @@ _HOLE_DIA_RE = re.compile(
     re.IGNORECASE,
 )
 
-# 7) Leading dimension + Korean count / spacing suffix ("50.0, 2개소", "90° 등간격 4개소")
-_DIM_WITH_KOREAN_COUNT_RE = re.compile(
-    rf"^\s*([ØΦøφ]?\s*\d+(?:\.\d+)?{_OPT_TOL}\s*[°º]?)\s*(?:[,.\s]\s*|\s*)(?:등간격\s*)?\d+\s*개소\s*$"
+# 7) Leading dimension + Korean hole/machining/count suffix:
+#    e.g. "50.0, 2개소", "90° 등간격 4개소", "10.5관,16개소", "10.5관론",
+#         "030.00%,2개소", "030.00.2기소", "11.0관통,", "15.0%자리파기"
+_DIM_LEADING_MACHINING_RE = re.compile(
+    r"^\s*([ØΦøφ$0]?\s*\d+(?:\.\d+)?(?:\s*[±+\-]\s*\d+(?:\.\d+)?)?\s*[°º]?)"
+    r"(?:\s*[.%+\-/\d]{0,5}?)"
+    r"(?:[,.\s]*)"
+    r"(?:관통\s*불가|관통|관론|관(?=[,\s\d]|$)|자리\s*[파과]?기|카운터\s*보어|구멍|등간격|양면|대칭|맞은편|\d+\s*(?:개소|기소|제소|제스|개))",
+    re.IGNORECASE,
 )
 
 # 8) Dimension with OCR-garbled stacked asymmetric tolerance:
@@ -325,6 +331,19 @@ def extract_dimension_tokens(
         _claim(m.start(), m.end(), m.group(0).strip(), "치수")
         has_tap_or_hole = True
 
+    # 2b. Leading hole/machining dimension paired with Korean keywords (even when followed by "깊이:7.0"):
+    #     e.g. "15.0%자리과기깊이:7.08" -> claims "15.0" (치수) AND step 3 claims "깊이:7.08" (탭깊이)!
+    #     e.g. "10.5관,16개소", "030.00%,2개소", "030.00.2기소", "10.5관론", "50.0, 2개소", "90등간격4개소"
+    ml = _DIM_LEADING_MACHINING_RE.match(t)
+    if ml:
+        raw_val = ml.group(1).strip()
+        cleaned_val = _clean_ocr_diameter_prefix(raw_val)
+        if "등간격" in t and not cleaned_val.endswith(("°", "º")):
+            cleaned_val = cleaned_val + "°"
+        if not _MMDD_DATE_PATTERN.match(cleaned_val):
+            _claim(ml.start(1), ml.end(1), cleaned_val, "치수")
+            has_tap_or_hole = True
+
     # 3. Depth patterns
     for m in _DEPTH_EXPLICIT_RE.finditer(t):
         _claim(m.start(), m.end(), m.group(0).strip(), "탭깊이")
@@ -371,16 +390,7 @@ def extract_dimension_tokens(
                 result.append((txt, cat, sf, ef))
             return result
 
-    # 6. Dimension + Korean count/spacing suffix ("50.0, 2개소", "90° 등간격 4개소")
-    mc = _DIM_WITH_KOREAN_COUNT_RE.match(t)
-    if mc:
-        val = mc.group(1).strip()
-        if "등간격" in t and not val.endswith(("°", "º")):
-            val = val + "°"
-        end_f = min(1.0, max(0.35, mc.end(1) / float(n)))
-        return [(val, "치수", 0.0, end_f)]
-
-    # 7. Dimension with OCR-garbled stacked tolerance ("0447,004N", "306.6.%", "306.6.2%", "018.0+0.05")
+    # 6. Dimension with OCR-garbled stacked tolerance ("0447,004N", "306.6.%", "306.6.2%", "018.0+0.05")
     ms = _DIM_STACKED_TOL_RE.match(t)
     if ms:
         raw_head = ms.group(1).strip().replace(",", ".")
@@ -614,9 +624,9 @@ class _UnifiedOCRBackend:
                 "Rec.rec_batch_num": rec_batch,
                 "Det.limit_side_len": det_limit,
                 "Det.limit_type": "max",
-                "Det.thresh": 0.20,
-                "Det.box_thresh": 0.28,
-                "Det.unclip_ratio": 1.85,
+                "Det.thresh": 0.16,
+                "Det.box_thresh": 0.22,
+                "Det.unclip_ratio": 2.0,
                 "Global.text_score": 0.22,
                 "EngineConfig.onnxruntime.use_cuda": use_cuda,
                 "EngineConfig.onnxruntime.use_dml": use_dml,
